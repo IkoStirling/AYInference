@@ -68,4 +68,28 @@ TEST_CASE(a_throwing_cancellation_predicate_fails_closed) {
     CHECK(budget.cancellation()());
 }
 
+TEST_CASE(child_reservations_transfer_slots_and_inherit_deadline_and_cancellation) {
+    std::atomic<bool> cancelled = false;
+    TurnBudget parent({5,3,std::chrono::steady_clock::now()+5s},[&] { return cancelled.load(); });
+    std::optional<TurnBudget> child;
+    CHECK(parent.reserveChild({6,0,std::chrono::steady_clock::now()+1min},child)==Status::Limit);
+    CHECK_FALSE(child.has_value());
+    CHECK(parent.remainingModelAttempts()==5);
+    CHECK(parent.reserveChild({2,1,std::chrono::steady_clock::now()-1ms},child)==Status::Timeout);
+    CHECK(parent.reserveChild({2,1,std::chrono::steady_clock::now()+1min},child)==Status::Ok);
+    CHECK(parent.remainingModelAttempts()==3);
+    CHECK(parent.remainingToolRounds()==2);
+    CHECK(child->remainingModelAttempts()==2);
+    CHECK(child->remainingToolRounds()==1);
+    CHECK(parent.reserveChild({1,0,std::chrono::steady_clock::now()+1s},child)==Status::Invalid);
+    auto timeout = 30s+0ms;
+    CHECK(child->startModelAttempt(timeout)==Status::Ok);
+    CHECK(timeout<=5s);
+    CHECK(child->startToolRound()==Status::Ok);
+    CHECK(child->startToolRound()==Status::Limit);
+    cancelled = true;
+    CHECK(child->cancellation()());
+    CHECK(child->startModelAttempt(timeout)==Status::Cancelled);
+}
+
 TEST_SUITE_END

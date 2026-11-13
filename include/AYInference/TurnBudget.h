@@ -35,6 +35,12 @@ public:
     /// uses no slot. The host still controls authority, execution and receipts.
     Status startToolRound() noexcept;
 
+    /// Reserve part of this turn for a synchronous delegated loop. The child
+    /// inherits cancellation and cannot outlive either deadline. Slots are
+    /// transferred immediately, even if the child uses fewer. Leave enough
+    /// parent slots to finish its own response before requesting a delegation.
+    Status reserveChild(TurnLimits limits, std::optional<TurnBudget>& child);
+
     std::size_t modelAttempts() const noexcept { return modelAttempts_; }
     std::size_t remainingModelAttempts() const noexcept { return limits_.modelAttempts - modelAttempts_; }
     std::size_t toolRounds() const noexcept { return toolRounds_; }

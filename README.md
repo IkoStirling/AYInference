@@ -48,7 +48,10 @@ round. A zero tool budget supports reply-only turns.
 Counters belong to the owning loop thread. The cancellation callback can be
 copied to workers and outlive the budget. Its captured state must remain valid.
 The deadline is cooperative. An effect already started can finish, and the host
-must record its actual receipt. See `unittest/Test_TurnBudget.cpp`.
+must record its actual receipt. `reserveChild` transfers model and tool slots
+from the parent before a bounded synchronous delegation starts. The delegated
+loop inherits cancellation and the earlier of both deadlines. Tool/source
+authority remains with the host. See `unittest/Test_TurnBudget.cpp`.
 
 ## Request capabilities
 

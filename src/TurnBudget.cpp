@@ -52,4 +52,17 @@ Status TurnBudget::startToolRound() noexcept {
     return Status::Ok;
 }
 
+Status TurnBudget::reserveChild(TurnLimits limits, std::optional<TurnBudget>& child) {
+    if (child || !limits.modelAttempts) return Status::Invalid;
+    if (const auto status = stopStatus(); status!=Status::Ok) return status;
+    if (limits.modelAttempts>remainingModelAttempts() || limits.toolRounds>remainingToolRounds())
+        return Status::Limit;
+    limits.deadline = (std::min)(limits.deadline,limits_.deadline);
+    if (limits.deadline<=std::chrono::steady_clock::now()) return Status::Timeout;
+    child.emplace(limits,cancelled_);
+    modelAttempts_ += limits.modelAttempts;
+    toolRounds_ += limits.toolRounds;
+    return Status::Ok;
+}
+
 } // namespace ayt::inference
