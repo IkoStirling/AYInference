@@ -52,6 +52,8 @@ must record its actual receipt. `reserveChild` transfers model and tool slots
 from the parent before a bounded synchronous delegation starts. The delegated
 loop inherits cancellation and the earlier of both deadlines. Tool/source
 authority remains with the host. See `unittest/Test_TurnBudget.cpp`.
+`reserveChildren` admits several independent budgets in one transaction before
+workers start. A failed reservation leaves every parent slot available.
 
 ## Request capabilities
 

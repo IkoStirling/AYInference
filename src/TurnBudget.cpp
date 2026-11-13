@@ -65,4 +65,22 @@ Status TurnBudget::reserveChild(TurnLimits limits, std::optional<TurnBudget>& ch
     return Status::Ok;
 }
 
+Status TurnBudget::reserveChildren(std::span<const TurnLimits> limits, std::vector<TurnBudget>& children) {
+    if (limits.empty() || !children.empty()) return Status::Invalid;
+    if (const auto status = stopStatus(); status!=Status::Ok) return status;
+    if (limits.size()>remainingModelAttempts()) return Status::Limit;
+    auto transaction = *this;
+    std::vector<TurnBudget> prepared;
+    prepared.reserve(limits.size());
+    for (const auto& limit : limits) {
+        std::optional<TurnBudget> child;
+        if (const auto status = transaction.reserveChild(limit,child); status!=Status::Ok) return status;
+        prepared.push_back(std::move(*child));
+    }
+    modelAttempts_ = transaction.modelAttempts_;
+    toolRounds_ = transaction.toolRounds_;
+    children = std::move(prepared);
+    return Status::Ok;
+}
+
 } // namespace ayt::inference

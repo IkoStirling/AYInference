@@ -92,4 +92,31 @@ TEST_CASE(child_reservations_transfer_slots_and_inherit_deadline_and_cancellatio
     CHECK(child->startModelAttempt(timeout)==Status::Cancelled);
 }
 
+TEST_CASE(child_group_reservation_is_atomic_and_workers_own_independent_slots) {
+    std::atomic<bool> cancelled = false;
+    const auto deadline = std::chrono::steady_clock::now()+10s;
+    TurnBudget parent({5,2,deadline},[&] { return cancelled.load(); });
+    std::vector<TurnBudget> children;
+    const TurnLimits excessive[] = {{2,1,deadline},{2,2,deadline}};
+    CHECK(parent.reserveChildren(excessive,children)==Status::Limit);
+    CHECK(children.empty());
+    CHECK(parent.remainingModelAttempts()==5);
+    CHECK(parent.remainingToolRounds()==2);
+    const TurnLimits eligible[] = {{2,1,deadline},{2,1,deadline+1min}};
+    CHECK(parent.reserveChildren(eligible,children)==Status::Ok);
+    CHECK(children.size()==2);
+    if (children.size()!=2) return;
+    CHECK(parent.remainingModelAttempts()==1);
+    CHECK(parent.remainingToolRounds()==0);
+    auto timeout = 1min+0ms;
+    CHECK(children[0].startModelAttempt(timeout)==Status::Ok);
+    CHECK(timeout<=10s);
+    CHECK(children[1].remainingModelAttempts()==2);
+    CHECK(children[1].startToolRound()==Status::Ok);
+    CHECK(children[0].remainingToolRounds()==1);
+    cancelled = true;
+    CHECK(children[0].stopStatus()==Status::Cancelled);
+    CHECK(children[1].stopStatus()==Status::Cancelled);
+}
+
 TEST_SUITE_END

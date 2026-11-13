@@ -44,6 +44,11 @@ execution, retries and persistent call audit records.
 
 ## 4. Validation and limits
 
+Turn budgets are confined to a single loop. A parent can transfer a group of
+reservations before assigning each child budget to its worker. Counters publish
+only after every reservation succeeds. Each child retains the parent's stop
+predicate and the earlier deadline.
+
 See README and JsonSchema's documented subset. Requests and envelopes are bounded;
 malformed UTF-8/JSON, incomplete streams and unknown validation keywords fail.
 Compatible endpoints must match the declared protocol; non-compatible providers

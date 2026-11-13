@@ -1,6 +1,7 @@
 #pragma once
 
 #include <AYInference/Inference.h>
+#include <span>
 
 namespace ayt::inference {
 
@@ -40,6 +41,11 @@ public:
     /// transferred immediately, even if the child uses fewer. Leave enough
     /// parent slots to finish its own response before requesting a delegation.
     Status reserveChild(TurnLimits limits, std::optional<TurnBudget>& child);
+
+    /// Transfer a set of child reservations together before dispatching workers.
+    /// Failure leaves the parent counters and output unchanged. The caller owns
+    /// scheduling and hands each independent budget to one worker.
+    Status reserveChildren(std::span<const TurnLimits> limits, std::vector<TurnBudget>& children);
 
     std::size_t modelAttempts() const noexcept { return modelAttempts_; }
     std::size_t remainingModelAttempts() const noexcept { return limits_.modelAttempts - modelAttempts_; }
