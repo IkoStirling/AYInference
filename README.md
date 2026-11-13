@@ -10,10 +10,9 @@ No partial text or function proposals are returned on that failure.
 **Owner:** AYInference
 
 Optional, headless model invocation. Enable `AY_ENABLE_INFERENCE`, link
-`AYInference`, include `AYInference/Inference.h`. This is a separate local Git
-repository with no configured remote; the root records its exact commit. A fresh
-clone needs this source supplied explicitly until a remote is assigned. The option
-defaults OFF and missing sources fail explicitly when enabled.
+`AYInference`, include `AYInference/Inference.h`. Initialize the AYInference
+submodule at the commit pinned by the engine. The option defaults OFF and missing
+sources fail explicitly when enabled.
 
 Supports Mock, Chat Completions-compatible endpoints and OpenAI Responses wire
 protocols. Each profile declares model, origin, capability flags, limits and the
@@ -34,6 +33,25 @@ Absent accounting stays unknown; explicit zero is retained. A missing complement
 is derived only from a known input total; impossible totals discard cache metrics
 without changing response validation. Cache construction, prices and hit guarantees
 remain provider-owned. See `unittest/Test_CacheUsage.cpp` for local wire evidence.
+
+## Agent turn limits
+
+Use `AYInference/TurnBudget.h` in a host-owned model/tool loop. Construct a
+`TurnBudget` from the model-attempt limit, tool-round limit and a steady-clock
+deadline. Use `startModelAttempt` before every provider invocation, including
+format repairs, and use its reduced timeout for that call. Start a tool round
+only after host approval. Check `stopStatus` before each effect in that round
+and pass `cancellation()` to the model and cooperative tools. A host can reserve
+an additional model attempt to produce the final answer after its last tool
+round. A zero tool budget supports reply-only turns.
+
+Counters belong to the owning loop thread. The cancellation callback can be
+copied to workers and outlive the budget. Its captured state must remain valid.
+The deadline is cooperative. An effect already started can finish, and the host
+must record its actual receipt. See `unittest/Test_TurnBudget.cpp`.
+
+## Request capabilities
+
 Schema support must be explicitly declared. Profiles without strict
 Schema support can opt into `supportsJsonObject`: an object `outputSchema` selects
 `json_object` wire mode for Chat or Responses, while the same caller schema remains

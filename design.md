@@ -80,3 +80,16 @@ not an alternate execution channel.
 Wire response bytes include SSE framing, repeated completed-event payloads and non-visible provider channels. A transport byte-limit failure retains a response_bytes diagnostic at /limits/response_bytes and clears all partial text/proposals. The caller chooses its bounded raw-wire allowance independently from output-token and visible-text budgets.
 
 Reasoning effort is profile-owned opt-in wire metadata, with a fixed portable-label allowlist. It does not affect authorization, schema validation, output-token budgets or reasoning-channel exclusion. Empty profiles do not acquire a new wire field; callers must verify provider compatibility.
+
+## 7. Agent turn admission
+
+`TurnBudget` is composed by the host alongside stateless `invoke`. Model attempts
+and approved tool rounds have independent counters. Admission consumes a slot
+only on success. A monotonic deadline caps provider timeouts and, together with
+external cancellation, is checked again before dispatch. A throwing cancellation
+predicate stops admission. The cooperative callback holds the deadline and
+predicate by value and does not inspect loop-thread counters.
+
+The host owns tool schemas, approval and source checks, per-effect receipts,
+durable state and recovery. The budget does not interrupt blocking callbacks or
+roll back effects after dispatch.
