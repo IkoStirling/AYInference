@@ -2,6 +2,7 @@
 #include <AYNetwork/HttpClient.h>
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <iterator>
 #include <set>
 #include <map>
 
@@ -76,14 +77,32 @@ struct Sse {
     }
 };
 }
+Status validateModelProfile(const ModelProfile& profile) {
+    constexpr std::string_view efforts[] = {"", "none", "minimal", "low", "medium", "high", "xhigh", "max"};
+    if (std::find(std::begin(efforts),std::end(efforts),profile.reasoningEffort)==std::end(efforts)) return Status::Invalid;
+    if (!profile.maxOutputTokensPerCall || profile.maxOutputTokensPerCall>1048576) return Status::Limit;
+    if (!profile.maxRequestBytes || profile.maxRequestBytes>16*1024*1024 ||
+        !profile.maxResponseBytes || profile.maxResponseBytes>64*1024*1024 ||
+        profile.timeout.count()<=0 || profile.timeout>std::chrono::hours(1)) return Status::Invalid;
+    if (profile.protocol==Protocol::Mock) return Status::Ok;
+    if (profile.protocol!=Protocol::ChatCompletions && profile.protocol!=Protocol::Responses) return Status::Invalid;
+    if (profile.model.empty() || profile.model.size()>256 || !net::http::validOrigin(profile.origin) ||
+        (!profile.origin.starts_with("https://") && !loopback(profile.origin))) return Status::Invalid;
+    if (profile.basePath.empty() || profile.basePath.front()!='/' || profile.basePath.back()=='/' ||
+        profile.basePath.starts_with("//") || profile.basePath.find_first_of("?#\r\n")!=std::string::npos ||
+        profile.basePath.find('\0')!=std::string::npos) return Status::Invalid;
+    if (!profile.proxyOrigin.empty() &&
+        (!profile.proxyOrigin.starts_with("http://") || !net::http::validOrigin(profile.proxyOrigin))) return Status::Invalid;
+    return Status::Ok;
+}
 Result invoke(const ModelProfile& profile, const Request& request) {
     Result result; result.model = profile.model;
     auto failure = [&](Status status) { result.status = status; result.text.clear(); result.toolCalls.clear(); return result; };
     try {
     if (cancelled(request)) return failure(Status::Cancelled);
-    if(!profile.reasoningEffort.empty()&&profile.reasoningEffort!="none"&&profile.reasoningEffort!="minimal"&&profile.reasoningEffort!="low"&&profile.reasoningEffort!="medium"&&profile.reasoningEffort!="high"&&profile.reasoningEffort!="xhigh"&&profile.reasoningEffort!="max")return failure(Status::Invalid);
-    if (!profile.maxOutputTokensPerCall || profile.maxOutputTokensPerCall > 1048576 || request.maxOutputTokens > profile.maxOutputTokensPerCall) return failure(Status::Limit);
-    if (request.messages.empty() || request.messages.size() > 1024 || !request.maxOutputTokens || request.maxOutputTokens > 1048576 || !profile.maxRequestBytes || profile.maxRequestBytes > 16 * 1024 * 1024 || !profile.maxResponseBytes || profile.maxResponseBytes > 64 * 1024 * 1024 || profile.timeout.count() <= 0 || profile.timeout > std::chrono::hours(1)) return failure(Status::Invalid);
+    const auto profileStatus=validateModelProfile(profile);if(profileStatus!=Status::Ok)return failure(profileStatus);
+    if (request.maxOutputTokens>profile.maxOutputTokensPerCall) return failure(Status::Limit);
+    if (request.messages.empty() || request.messages.size()>1024 || !request.maxOutputTokens || request.maxOutputTokens>1048576) return failure(Status::Invalid);
     std::size_t inputBytes = request.outputSchema.size();
     const auto declarations=toolDeclarations(profile,request,inputBytes);if(declarations!=Status::Ok)return failure(declarations);
     const auto history=toolHistory(profile,request,inputBytes);if(history!=Status::Ok)return failure(history);
@@ -115,7 +134,6 @@ Result invoke(const ModelProfile& profile, const Request& request) {
         result.text = profile.mockOutput;
         if (request.onText) { try { if (!request.onText(result.text)) return failure(Status::Cancelled); } catch (...) { return failure(Status::Cancelled); } }
     } else {
-        if (profile.model.empty() || profile.model.size() > 256 || !net::http::validOrigin(profile.origin) || (!profile.origin.starts_with("https://") && !loopback(profile.origin)) || profile.basePath.empty() || profile.basePath.front() != '/' || profile.basePath.back() == '/' || profile.basePath.find_first_of("?#\r\n") != std::string::npos) return failure(Status::Invalid);
         const auto credential = net::http::environmentCredential(profile.credentialEnvironment);
         if ((!profile.credentialEnvironment.empty() && credential.empty()) || (!loopback(profile.origin) && credential.empty())) return failure(Status::CredentialMissing);
         const bool responses = profile.protocol == Protocol::Responses;

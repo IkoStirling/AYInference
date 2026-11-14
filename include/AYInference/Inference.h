@@ -92,6 +92,10 @@ struct Result {
     std::vector<ToolCall> toolCalls;
     explicit operator bool() const noexcept { return status == Status::Ok; }
 };
+/// Check static profile limits and routing before saving or invoking a profile.
+/// This performs no network I/O, resolves no credentials, and does not test
+/// provider compatibility. Limit denotes an invalid profile token ceiling.
+Status validateModelProfile(const ModelProfile& profile);
 /// Stateless model invocation. Profiles own protocol/capability choices; business
 /// schemas and context remain caller-owned. No automatic retries or tool execution.
 /// Remote providers require HTTPS and an environment credential. Literal loopback

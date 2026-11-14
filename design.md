@@ -19,6 +19,9 @@ selected protocol -> bounded verified transport -> bounded envelope/SSE decoding
 -> completion/refusal checks -> local schema validation -> owned final Result.
 Failure clears final text and function proposals. Streaming preview cannot serve as authorization.
 Mock follows the same output validation boundary with no network or fake usage.
+Profile preflight and invocation share the static routing and limit checks.
+Credential lookup remains in invocation, after static validation and before
+any wire request. A successful preflight does not confer network access.
 
 Usage decoding preserves optional input/output totals and cached/uncached input
 counts. Provider aliases normalize into `Usage`; missing fields are unknown,

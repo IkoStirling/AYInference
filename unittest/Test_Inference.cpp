@@ -84,6 +84,34 @@ TEST_CASE(responses_protocol_and_capability_errors_are_explicit) {
     CHECK(invoke(p,req).status == Status::CredentialMissing); CHECK(fixture.calls == calls);
     p.credentialEnvironment.clear(); p.origin = "http://example.com"; CHECK(invoke(p,req).status == Status::Invalid);
 }
+TEST_CASE(profile_validation_is_static_and_matches_invocation_routing) {
+    ProviderFixture fixture;
+    auto profile=fixture.profile();
+    profile.credentialEnvironment="AY_INFERENCE_ABSENT_TEST_CREDENTIAL_20261024";
+    CHECK(validateModelProfile(profile)==Status::Ok);
+    CHECK(invoke(profile,request()).status==Status::CredentialMissing);
+    CHECK_INT_EQ(fixture.calls.load(),0);
+
+    const auto rejects=[](ModelProfile invalid) {
+        CHECK(validateModelProfile(invalid)==Status::Invalid);
+        CHECK(invoke(invalid,request()).status==Status::Invalid);
+    };
+    profile.origin="http://example.invalid"; rejects(profile);
+    profile.origin="https://example.invalid";
+    CHECK(validateModelProfile(profile)==Status::Ok);
+    profile.basePath="//untrusted"; rejects(profile);
+    profile.basePath="/v1";
+    profile.proxyOrigin="https://proxy.invalid"; rejects(profile);
+    profile.proxyOrigin.clear();
+    profile.protocol=static_cast<Protocol>(99); rejects(profile);
+    profile.protocol=Protocol::Responses;
+    profile.reasoningEffort="guess"; rejects(profile);
+    profile.reasoningEffort.clear();
+    profile.timeout=std::chrono::milliseconds(0); rejects(profile);
+    profile.timeout=std::chrono::seconds(2);
+    profile.maxOutputTokensPerCall=0;
+    CHECK(validateModelProfile(profile)==Status::Limit);
+}
 TEST_CASE(json_object_mode_is_explicit_and_keeps_local_schema_validation) {
     ProviderFixture fixture; auto req=request();
     for(auto protocol:{Protocol::ChatCompletions,Protocol::Responses}){

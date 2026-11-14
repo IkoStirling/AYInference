@@ -22,6 +22,11 @@ use HTTP. No model name, account entitlement, endpoint compatibility or capabili
 is inferred. `legacyMaxTokens` selects `max_tokens` for compatible local providers;
 the default Chat wire field is `max_completion_tokens`.
 
+Use `validateModelProfile(profile)` to preflight static configuration. It checks
+the protocol, request/response limits, token ceiling, effort and routing syntax
+used by `invoke`. It does not read the environment, open a network connection,
+or establish provider compatibility. See `unittest/Test_Inference.cpp`.
+
 Requests contain caller messages, an optional output schema and an output-token
 limit. Profile request/response byte limits, per-call output-token cap and timeout
 are enforced. Token usage is optional and provider-reported; Mock does not invent
