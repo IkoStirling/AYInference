@@ -114,6 +114,8 @@ auto result = ayt::inference::invoke(model, request);
 if (result) { /* validate business policy, then commit */ }
 ```
 
+SSE accepts LF, CRLF, and bare CR line endings, and strips one UTF-8 BOM at the start of the stream. These may span HTTP callback chunks.
+
 Tests: `AYInference_Tests`, local fake providers for both protocols and split SSE.
 No live provider/key usage is included in the offline gate.
 

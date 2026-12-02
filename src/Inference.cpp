@@ -63,15 +63,48 @@ std::string responseText(const Json& response, bool& refused) {
 struct Sse {
     std::string buffer, data;
     std::function<bool(std::string_view)> dispatch;
+    bool firstLine = true;
+    bool skipLineFeed = false;
+
+    bool finishLine() {
+        std::string_view line(buffer);
+        if (firstLine) {
+            firstLine = false;
+            constexpr std::string_view bom = "\xef\xbb\xbf";
+            if (line.starts_with(bom)) line.remove_prefix(bom.size());
+        }
+        if (line.empty()) {
+            if (data.empty()) return true;
+            data.pop_back();
+            const bool ok = dispatch(data);
+            data.clear();
+            return ok;
+        }
+
+        if (line.starts_with("data:")) {
+            auto value = line.substr(5);
+            if (value.starts_with(' ')) value.remove_prefix(1);
+            data.append(value);
+            data += '\n';
+        }
+        return true;
+    }
+
     bool feed(std::string_view chunk) {
-        buffer.append(chunk);
-        for (;;) {
-            const auto end = buffer.find('\n'); if (end == std::string::npos) break;
-            auto line = buffer.substr(0, end); buffer.erase(0, end + 1);
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            if (line.empty()) {
-                if (!data.empty()) { data.pop_back(); const bool ok = dispatch(data); data.clear(); if (!ok) return false; }
-            } else if (line.starts_with("data:")) { auto value = std::string_view(line).substr(5); if (value.starts_with(' ')) value.remove_prefix(1); data.append(value); data += '\n'; }
+        while (!chunk.empty()) {
+            if (skipLineFeed) {
+                skipLineFeed = false;
+                if (chunk.front() == '\n') chunk.remove_prefix(1);
+            }
+
+            const auto end = chunk.find_first_of("\r\n");
+            buffer.append(chunk.substr(0, end));
+            if (end == std::string_view::npos) break;
+
+            skipLineFeed = chunk[end] == '\r';
+            chunk.remove_prefix(end + 1);
+            if (!finishLine()) return false;
+            buffer.clear();
         }
         return true;
     }

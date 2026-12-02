@@ -23,10 +23,22 @@ struct ProviderFixture {
                 const auto event = Json{{"choices",Json::array({{{"index",0},{"delta",{{"content",output}}},{"finish_reason",nullptr}}})}}.dump();
                 const auto end = Json{{"choices",Json::array({{{"index",0},{"delta",Json::object()},{"finish_reason","stop"}}})}}.dump();
                 const auto usage = Json{{"choices",Json::array()},{"usage",{{"prompt_tokens",7},{"completion_tokens",4}}}}.dump();
-                const auto sse = ": keepalive\r\ndata: " + event + "\r\n\r\ndata: " + end + "\n\ndata: " + usage + "\n\n" + (model == "cut" ? "" : "data: [DONE]\n\n");
-                res.set_chunked_content_provider("text/event-stream",[sse](std::size_t offset,httplib::DataSink& sink) {
+                auto sse = ": keepalive\r\ndata: " + event + "\r\n\r\ndata: " + end + "\n\ndata: " + usage + "\n\n" + (model == "cut" ? "" : "data: [DONE]\n\n");
+                std::size_t chunkSize = 3;
+                if (model.starts_with("sse-lines-")) {
+                    std::string terminator = "\n";
+                    if (model.starts_with("sse-lines-crlf")) terminator = "\r\n";
+                    else if (model.starts_with("sse-lines-cr")) terminator = "\r";
+
+                    sse = model.ends_with("-bom") ? "\xef\xbb\xbf" : "";
+                    sse += "data: " + event + terminator + terminator
+                        + "data: " + end + terminator + terminator
+                        + "data: [DONE]" + terminator + terminator;
+                    chunkSize = 1;
+                }
+                res.set_chunked_content_provider("text/event-stream",[sse,chunkSize](std::size_t offset,httplib::DataSink& sink) {
                     if (offset >= sse.size()) { sink.done(); return true; }
-                    return sink.write(sse.data()+offset,(std::min)(std::size_t{3},sse.size()-offset));
+                    return sink.write(sse.data()+offset,(std::min)(chunkSize,sse.size()-offset));
                 }); return;
             }
             Json message{{"content",output}};
@@ -74,6 +86,24 @@ TEST_CASE(chat_protocol_stream_and_nonstream_have_validated_results) {
     p.model = "invalid"; CHECK(invoke(p,req).status == Status::InvalidOutput);
     req.onText = [](std::string_view) { return false; }; p.model = "test"; CHECK(invoke(p,req).status == Status::Cancelled);
 }
+TEST_CASE(stream_decodes_all_sse_line_endings_and_one_leading_bom) {
+    ProviderFixture fixture;
+    auto profile = fixture.profile();
+    auto req = request();
+    for (const std::string_view ending : {"lf", "cr", "crlf"}) {
+        for (const bool bom : {false, true}) {
+            profile.model = "sse-lines-" + std::string(ending) + (bom ? "-bom" : "");
+            std::string received;
+            req.onText = [&](std::string_view text) { received += text; return true; };
+            const auto result = invoke(profile, req);
+            CHECK_MSG(result.httpStatus == 200, profile.model.c_str());
+            CHECK_MSG(static_cast<bool>(result), profile.model.c_str());
+            CHECK_MSG(result.text == R"({"answer":"ok"})", profile.model.c_str());
+            CHECK_MSG(received == result.text, profile.model.c_str());
+        }
+    }
+}
+
 TEST_CASE(responses_protocol_and_capability_errors_are_explicit) {
     ProviderFixture fixture; auto p = fixture.profile(Protocol::Responses); auto req = request();
     auto result = invoke(p,req); CHECK(static_cast<bool>(result)); CHECK(result.usage.inputTokens == 3);
